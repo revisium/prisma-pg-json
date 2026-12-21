@@ -4,6 +4,12 @@ type FilterClause<TConfig extends FieldConfig> =
   | { kind: 'field'; fieldName: string; value: unknown }
   | { kind: 'AND' | 'OR' | 'NOT'; conditions: WhereConditionsTyped<TConfig>[] };
 
+function assertNotConditions(conditions: unknown[]): void {
+  if (conditions.some((condition) => condition === null || condition === undefined)) {
+    throw new Error('NOT requires filter objects');
+  }
+}
+
 // Defer child traversal until the preceding field or group has compiled, so
 // invalid inputs keep their existing first error and sparse arrays keep their slots.
 export function* describeFilter<TConfig extends FieldConfig>(
@@ -22,6 +28,8 @@ export function* describeFilter<TConfig extends FieldConfig>(
     yield { kind: 'OR', conditions: where.OR };
   }
   if (where.NOT) {
-    yield { kind: 'NOT', conditions: Array.isArray(where.NOT) ? where.NOT : [where.NOT] };
+    const conditions = Array.isArray(where.NOT) ? where.NOT : [where.NOT];
+    assertNotConditions(conditions);
+    yield { kind: 'NOT', conditions };
   }
 }

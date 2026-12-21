@@ -3,6 +3,8 @@ import { configurePrisma } from '../../prisma-adapter';
 import { buildQuery, generateWhere } from '../../query-builder';
 import { generateOrderByParts } from '../../orderBy';
 import { buildSubSchemaWhere } from '../../sub-schema/where';
+import { buildSubSchemaOrderBy } from '../../sub-schema/order-by';
+import { buildSubSchemaQuery } from '../../sub-schema/query';
 import type { QueryBuilderOptions, WhereConditionsTyped } from '../../types';
 
 configurePrisma(Prisma);
@@ -52,5 +54,18 @@ describe('Public query input limits', () => {
     let where: import('../../sub-schema/types').SubSchemaWhereInput = { rowId: 'one' };
     for (let i = 0; i < 3000; i++) where = { NOT: where };
     expect(() => buildSubSchemaWhere(where)).toThrow(/depth/i);
+  });
+
+  describe('sub-schema ORDER BY', () => {
+    const orderBy = Array.from({ length: 10001 }, () => ({ rowId: 'asc' as const }));
+    const tables = [{ tableId: 't', tableVersionId: 'v', paths: [{ path: 'avatar' }] }];
+
+    it.each([
+      ['list', () => buildSubSchemaOrderBy(orderBy)],
+      ['params', () => buildSubSchemaOrderBy({ orderBy, tableAlias: 's' })],
+      ['complete query', () => buildSubSchemaQuery({ tables, orderBy, take: 1, skip: 0 })],
+    ])('rejects an excessive %s', (_name, compile) => {
+      expect(compile).toThrow('Query input exceeds maximum node count of 10000');
+    });
   });
 });

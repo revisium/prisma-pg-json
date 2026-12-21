@@ -223,6 +223,12 @@ const whereClause = generateWhere({
 });
 ```
 
+Paths address object keys and array positions only; jsonpath expressions are not evaluated:
+
+- Array paths contain strings and integers; `0` and `'0'` are equivalent. `'*'`, `'last'`, `-1` (same as `'last'`) and non-negative integers are array positions. Every other segment is one literal key: `['my key']`, `['a.b']`, `['n ? (@ > 1)']`.
+- String paths split on `.` and `[...]`. A key containing these characters, or named like an array position, goes in double quotes with JSON escaping: `'"profile.data".rank'`, `'"last"'`.
+- A leading `$.` is optional and does not change how the path is parsed.
+
 ### JSON Sorting
 
 Sort by nested JSON fields with type casting and aggregations. When sorting by JSON arrays, use aggregations to determine sort value:
@@ -322,7 +328,7 @@ Complete list of available filters for each field type:
 name: {
   equals: 'john',              // Exact match
   not: 'admin',                // Not equal
-  contains: 'john',            // Contains substring
+  contains: 'john',            // Contains substring (%, _ and \ match literally)
   startsWith: 'mr',            // Starts with
   endsWith: 'gmail.com',       // Ends with
   in: ['active', 'pending'],   // In array
@@ -371,7 +377,7 @@ createdAt: {
 #### JSON Filters
 ```typescript
 metadata: {
-  path: ['config', 'enabled'],     // Required: JSON path (string | string[])
+  path: ['config', 'enabled'],     // Required: JSON path (string | (string | number)[])
 
   // Value comparisons
   equals: true,                    // Exact match
@@ -400,7 +406,7 @@ metadata: {
   array_ends_with: 'last_value',          // Last array element equals value
 
   // Array/object membership
-  in: ['value1', 'value2'],        // Value in array
+  in: ['value1', 'value2'],        // Value in array (see Input Limits)
   notIn: ['value3', 'value4'],     // Value not in array
 
   // Case sensitivity (works with string operations)
@@ -804,6 +810,7 @@ parseJsonPath('user.profile.name')     // ['user', 'profile', 'name']
 parseJsonPath('items[0].price')        // ['items', '0', 'price']
 parseJsonPath('tags[*].name')          // ['tags', '*', 'name']
 parseJsonPath('items[-1]')             // ['items', 'last']
+parseJsonPath('"profile.data".rank')   // ['profile.data', 'rank']
 
 // Convert array back to string path
 arrayToJsonPath(['user', 'name'])        // 'user.name'
@@ -824,6 +831,8 @@ validateJsonPath('')              // { isValid: false, error: 'JSON path cannot 
 - A nonempty `fieldConfig` restricts filters and sorting to its declared fields; unknown fields throw. It does not restrict projected columns. An omitted or empty configuration uses the string-field fallback.
 - `buildQuery` accepts integer `take` from 0 to 10,000 and `skip` from 0 to 1,000,000. Defaults are 50 and 0; explicit `null` is rejected.
 - Query builders reject cyclic inputs, nesting beyond 100 levels, and more than 10,000 visited values per input. Direct scalar-filter helpers do not apply these limits.
+- `array_contains` accepts up to `MAX_JSON_LIST_VALUES` (100) values. The same limit applies to JSON `in`/`notIn` with a wildcard or `last` path, `mode: 'insensitive'`, or object/array values. Other JSON `in`/`notIn` lists bind as a single parameter and are bounded only by the input limit above.
+- `buildKeysetCondition` requires one cursor value per sort column.
 - Enforce access permissions, request-size limits and query timeouts in your application. Filters do not provide authorization.
 
 ## License

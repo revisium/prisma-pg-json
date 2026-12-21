@@ -5,6 +5,7 @@ import {
   computeSortHash,
   extractCursorValues,
 } from '../../keyset/cursor';
+import type { JsonOrderByInput, OrderByPart } from '../../types';
 import { regularPart, jsonPart } from './keyset-test-helpers';
 
 describe('keyset-cursor', () => {
@@ -153,6 +154,23 @@ describe('keyset-cursor', () => {
         regularPart('createdAt', 'ASC'),
       ];
       expect(extractCursorValues(row, parts)).toEqual([5, '2025-01-01T00:00:00.000Z']);
+    });
+  });
+
+  describe('integer path segments', () => {
+    const partFor = (path: JsonOrderByInput['path']): OrderByPart => ({
+      ...jsonPart('data', 'tags', 'text', 'ASC'),
+      jsonConfig: { path, type: 'text', direction: 'asc' },
+    });
+
+    it.each([0, -1])('should treat segment %d like its string form', (index) => {
+      const numeric = [partFor(['tags', index])];
+      const textual = [partFor(['tags', String(index)])];
+      const row = { data: { tags: ['first', 'final'] } };
+
+      expect(extractCursorValues(row, numeric)).toEqual([index === 0 ? 'first' : 'final']);
+      expect(extractCursorValues(row, numeric)).toEqual(extractCursorValues(row, textual));
+      expect(computeSortHash(numeric)).toBe(computeSortHash(textual));
     });
   });
 });

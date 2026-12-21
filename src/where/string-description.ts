@@ -64,12 +64,32 @@ function* describeStringArrays(
   isCaseInsensitive: boolean,
 ): Generator<StringFilterDescription> {
   if (filter.in !== undefined && Array.isArray(filter.in) && filter.in.length > 0) {
-    yield { kind: 'in', isCaseInsensitive, readValues: () => filter.in as string[] };
+    yield {
+      kind: 'in',
+      isCaseInsensitive,
+      readValues: () => readStringArray(filter.in, 'in', isCaseInsensitive),
+    };
   }
 
   if (filter.notIn !== undefined && Array.isArray(filter.notIn) && filter.notIn.length > 0) {
-    yield { kind: 'notIn', isCaseInsensitive, readValues: () => filter.notIn as string[] };
+    yield {
+      kind: 'notIn',
+      isCaseInsensitive,
+      readValues: () => readStringArray(filter.notIn, 'notIn', isCaseInsensitive),
+    };
   }
+}
+
+function readStringArray(
+  values: string[] | undefined,
+  operator: 'in' | 'notIn',
+  isCaseInsensitive: boolean,
+): string[] {
+  const strings = values as string[];
+  if (isCaseInsensitive && strings.some((value) => typeof value !== 'string')) {
+    throw new Error(`${operator} requires string values`);
+  }
+  return strings;
 }
 
 function* describeStringComparisons(filter: StringFilter): Generator<StringFilterDescription> {

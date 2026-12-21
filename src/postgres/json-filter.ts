@@ -1,6 +1,6 @@
 import { Prisma, PrismaSql } from '../prisma-adapter';
 import type { JsonFilter } from '../types';
-import { describeJsonPath } from '../where/json/filter-description';
+import { assertJsonFilter, describeJsonPath } from '../where/json/filter-description';
 import { convertToJsonPath } from './json-path';
 import { OperatorManager } from './json-operator-manager';
 
@@ -12,6 +12,8 @@ export function compileJsonFilter(
   fieldName: string,
   _tableAlias: string,
 ): PrismaSql {
+  assertJsonFilter(filter, fieldName);
+
   const pathValidation = describeJsonPath(filter.path);
   if (!pathValidation.isValid) {
     throw new Error('Invalid path');

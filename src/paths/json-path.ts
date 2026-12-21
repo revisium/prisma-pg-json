@@ -1,3 +1,5 @@
+import type { JsonPathInput } from '../types';
+
 function validatePathInput(path: string): string {
   if (!path || typeof path !== 'string') {
     throw new Error('JSON path cannot be empty');
@@ -15,43 +17,66 @@ function validatePathInput(path: string): string {
   return trimmedPath;
 }
 
-function resolveBracketContent(bracketContent: string): string {
-  if (/^-\d+$/.test(bracketContent)) {
-    const index = Number.parseInt(bracketContent, 10);
-    if (index === -1) {
-      return 'last';
-    }
-    throw new Error(
-      `Negative index ${index} is not supported yet. Only -1 (converted to 'last') is supported.`,
-    );
+const ARRAY_ACCESSOR = /^(?:\*|last|-?\d+)$/;
+const NEGATIVE_INDEX = /^-\d+$/;
+const NON_NEGATIVE_INDEX = /^(?:0|[1-9]\d*)$/;
+const MAX_ARRAY_INDEX = 2 ** 31 - 1;
+const QUOTED_KEY = /"[^"\\]*(?:\\.[^"\\]*)*"(?=[.[]|$)/sy;
+
+export type JsonPathSegment =
+  | { kind: 'key'; key: string }
+  | { kind: 'index'; index: string }
+  | { kind: 'wildcard' }
+  | { kind: 'last' };
+
+function resolveNegativeIndex(text: string): 'last' {
+  const index = Number.parseInt(text, 10);
+  if (index === -1) {
+    return 'last';
   }
-  return bracketContent;
+  throw new Error(
+    `Negative index ${index} is not supported yet. Only -1 (converted to 'last') is supported.`,
+  );
+}
+
+function resolveBracketContent(bracketContent: string): string {
+  const accessor = bracketContent.trim();
+  if (!ARRAY_ACCESSOR.test(accessor)) {
+    return bracketContent;
+  }
+  return NEGATIVE_INDEX.test(accessor) ? resolveNegativeIndex(accessor) : accessor;
+}
+
+interface PathToken {
+  text: string;
+  isQuoted: boolean;
 }
 
 interface PathParserState {
-  pathParts: string[];
+  tokens: PathToken[];
   currentPart: string;
   inBrackets: boolean;
   bracketContent: string;
 }
 
+function completeCurrentPart(state: PathParserState): void {
+  if (state.currentPart) {
+    state.tokens.push({ text: state.currentPart, isQuoted: false });
+    state.currentPart = '';
+  }
+}
+
 function processPathChar(state: PathParserState, char: string): void {
   if (char === '[') {
-    if (state.currentPart) {
-      state.pathParts.push(state.currentPart);
-      state.currentPart = '';
-    }
+    completeCurrentPart(state);
     state.inBrackets = true;
     state.bracketContent = '';
   } else if (char === ']' && state.inBrackets) {
-    state.pathParts.push(resolveBracketContent(state.bracketContent));
+    state.tokens.push({ text: resolveBracketContent(state.bracketContent), isQuoted: false });
     state.inBrackets = false;
     state.bracketContent = '';
   } else if (char === '.' && !state.inBrackets) {
-    if (state.currentPart) {
-      state.pathParts.push(state.currentPart);
-      state.currentPart = '';
-    }
+    completeCurrentPart(state);
   } else if (state.inBrackets) {
     state.bracketContent += char;
   } else {
@@ -59,41 +84,119 @@ function processPathChar(state: PathParserState, char: string): void {
   }
 }
 
-function parseStringPath(path: string): string[] {
+function readQuotedKey(path: string, position: number): string | null {
+  QUOTED_KEY.lastIndex = position;
+  return QUOTED_KEY.exec(path)?.[0] ?? null;
+}
+
+function decodeQuotedKey(quotedKey: string): string {
+  try {
+    return JSON.parse(quotedKey) as string;
+  } catch {
+    throw new Error(`Invalid quoted key in JSON path: ${quotedKey}`);
+  }
+}
+
+function isAtSegmentStart(state: PathParserState): boolean {
+  return !state.inBrackets && state.currentPart === '';
+}
+
+function tokenizeStringPath(path: string): PathToken[] {
   const trimmedPath = validatePathInput(path);
-
   const normalizedPath = trimmedPath.startsWith('$.') ? trimmedPath.substring(2) : trimmedPath;
-
-  if (!normalizedPath.includes('.') && !normalizedPath.includes('[')) {
-    return [normalizedPath];
+  if (!normalizedPath) {
+    throw new Error('JSON path cannot be empty');
   }
 
   const state: PathParserState = {
-    pathParts: [],
+    tokens: [],
     currentPart: '',
     inBrackets: false,
     bracketContent: '',
   };
 
-  for (const char of normalizedPath) {
-    processPathChar(state, char);
+  let position = 0;
+  while (position < normalizedPath.length) {
+    const quotedKey = isAtSegmentStart(state) ? readQuotedKey(normalizedPath, position) : null;
+    if (quotedKey) {
+      state.tokens.push({ text: decodeQuotedKey(quotedKey), isQuoted: true });
+      position += quotedKey.length;
+    } else {
+      processPathChar(state, normalizedPath[position]);
+      position += 1;
+    }
   }
 
   if (state.inBrackets) {
     throw new Error('Unclosed bracket in JSON path');
   }
 
-  if (state.currentPart) {
-    state.pathParts.push(state.currentPart);
-  }
+  completeCurrentPart(state);
+  return state.tokens;
+}
 
-  return state.pathParts;
+function isArrayIndex(text: string): boolean {
+  return NON_NEGATIVE_INDEX.test(text) && Number(text) <= MAX_ARRAY_INDEX;
+}
+
+function describeToken({ text, isQuoted }: PathToken): JsonPathSegment {
+  if (isQuoted) {
+    return { kind: 'key', key: text };
+  }
+  if (text === '*') {
+    return { kind: 'wildcard' };
+  }
+  const position = NEGATIVE_INDEX.test(text) ? resolveNegativeIndex(text) : text;
+  if (position === 'last') {
+    return { kind: 'last' };
+  }
+  if (isArrayIndex(position)) {
+    return { kind: 'index', index: position };
+  }
+  return { kind: 'key', key: text };
+}
+
+function isPathSegment(segment: unknown): segment is string | number {
+  return typeof segment === 'string' || Number.isSafeInteger(segment);
+}
+
+export function assertJsonPathInput(path: unknown): asserts path is JsonPathInput {
+  const isPath =
+    typeof path === 'string' || (Array.isArray(path) && Array.from(path).every(isPathSegment));
+  if (!isPath) {
+    throw new Error('JSON path requires a string or an array of strings and integers');
+  }
+}
+
+export function stringifyPathSegments(path: JsonPathInput): string | string[] {
+  return Array.isArray(path) ? path.map(String) : path;
+}
+
+/**
+ * Describe each path segment as an array position or a literal object key.
+ * Keys quoted in a string path (`'a."last"'`) are always literal.
+ */
+export function describeJsonPathSegments(path: JsonPathInput): JsonPathSegment[] {
+  assertJsonPathInput(path);
+  const textPath = stringifyPathSegments(path);
+  const tokens = Array.isArray(textPath)
+    ? textPath.map((text) => ({ text, isQuoted: false }))
+    : tokenizeStringPath(textPath);
+  if (tokens.length === 0) {
+    throw new Error('JSON path cannot be empty');
+  }
+  return tokens.map(describeToken);
+}
+
+export function addressesSingleValue(segments: JsonPathSegment[]): boolean {
+  return segments.every(({ kind }) => kind === 'key' || kind === 'index');
 }
 
 /**
  * Parse a JSON path string into an array of segments.
  *
- * If the input is already an array, returns it as-is.
+ * If the input is already an array, returns it as-is. A segment in double quotes
+ * is decoded as one literal key.
  *
  * @param path - JSON path as string (`'user.name'`, `'items[0].price'`) or array
  * @returns Array of path segments
@@ -104,6 +207,7 @@ function parseStringPath(path: string): string[] {
  * parseJsonPath('items[0].price')       // ['items', '0', 'price']
  * parseJsonPath('tags[*].name')         // ['tags', '*', 'name']
  * parseJsonPath('items[-1]')            // ['items', 'last']
+ * parseJsonPath('"a.b".name')            // ['a.b', 'name']
  * parseJsonPath(['already', 'parsed'])  // ['already', 'parsed']
  * ```
  */
@@ -111,7 +215,7 @@ export function parseJsonPath(path: string | string[]): string[] {
   if (Array.isArray(path)) {
     return path;
   }
-  return parseStringPath(path);
+  return tokenizeStringPath(path).map(({ text }) => text);
 }
 
 /**
@@ -168,9 +272,9 @@ export function validateJsonPath(path: string): {
   error?: string;
 } {
   try {
-    const parsed = parseJsonPath(path);
+    const unquotedTokens = tokenizeStringPath(path).filter(({ isQuoted }) => !isQuoted);
 
-    if (parsed.some((segment) => segment.includes('[') || segment.includes(']'))) {
+    if (unquotedTokens.some(({ text }) => text.includes('[') || text.includes(']'))) {
       return {
         isValid: false,
         error: 'Invalid bracket notation in parsed segments',

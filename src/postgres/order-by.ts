@@ -6,7 +6,8 @@ import {
   OrderByConditions,
   OrderByPart,
 } from '../types';
-import { convertToJsonPath, jsonPathToTextSegments } from './json-path';
+import { describeJsonPathSegments, type JsonPathSegment } from '../paths/json-path';
+import { renderJsonPath, toTextSegments } from './json-path';
 import { quoteIdentifier } from './identifiers';
 import { resolveFieldType } from '../utils/field-config';
 import {
@@ -127,7 +128,7 @@ function processJsonFieldParts(
   fieldRef: PrismaSql,
   jsonOrder: JsonOrderByInput,
 ): { expression: PrismaSql; direction: 'ASC' | 'DESC' } | null {
-  const jsonPath = convertToJsonPath(jsonOrder.path);
+  const segments = describeJsonPathSegments(jsonOrder.path);
   const description = describeJsonOrder(jsonOrder);
   if (!description) {
     return null;
@@ -137,7 +138,7 @@ function processJsonFieldParts(
     return {
       expression: buildAggregationExpression(
         fieldRef,
-        jsonPath,
+        segments,
         description.type,
         description.aggregation,
       ),
@@ -145,8 +146,7 @@ function processJsonFieldParts(
     };
   }
 
-  const pathSegments = jsonPathToTextSegments(jsonPath);
-  const jsonPathExpression = Prisma.sql`${fieldRef}#>>${pathSegments}::text[]`;
+  const jsonPathExpression = Prisma.sql`${fieldRef}#>>${toTextSegments(segments)}::text[]`;
   const typedExpression = Prisma.sql`(${jsonPathExpression})::${Prisma.raw(description.type)}`;
 
   return { expression: typedExpression, direction: description.direction };
@@ -154,54 +154,58 @@ function processJsonFieldParts(
 
 function buildAggregationExpression(
   fieldRef: PrismaSql,
-  jsonPath: string,
+  segments: JsonPathSegment[],
   type: string,
   aggregation: string,
 ): PrismaSql {
-  const hasWildcard = jsonPath.includes('[*]');
-
-  if (hasWildcard) {
-    if (aggregation === 'first' || aggregation === 'last') {
-      const modifiedPath = jsonPath.replace('[*]', aggregation === 'first' ? '[0]' : '[last]');
-      return castJsonEndpoint(fieldRef, modifiedPath, type);
-    }
-
-    const [beforeWildcard, afterWildcard = ''] = jsonPath.split('[*]');
-    const pathSegments = jsonPathToTextSegments(beforeWildcard);
-    const subPathSegments = jsonPathToTextSegments(afterWildcard);
-    const aggregationFunc = aggregation.toUpperCase();
-    const elemAccess = subPathSegments.length
-      ? Prisma.sql`elem#>>${subPathSegments}::text[]`
-      : Prisma.sql`elem#>>'{}'`;
-
-    return Prisma.sql`(
-      SELECT ${Prisma.raw(aggregationFunc)}((${elemAccess})::${Prisma.raw(type)})
-      FROM jsonb_array_elements((${fieldRef}#>${pathSegments}::text[])::jsonb) AS elem
-    )`;
+  if (aggregation === 'first' || aggregation === 'last') {
+    return castJsonEndpoint(fieldRef, renderJsonPath(selectEndpoint(segments, aggregation)), type);
   }
 
-  if (aggregation === 'last') {
-    const suffix = '[last]';
-    const modifiedPath = jsonPath.endsWith('$')
-      ? jsonPath.replace(/\$$/, suffix)
-      : jsonPath + suffix;
-    return castJsonEndpoint(fieldRef, modifiedPath, type);
-  } else if (aggregation === 'first') {
-    const suffix = '[0]';
-    const modifiedPath = jsonPath.endsWith('$')
-      ? jsonPath.replace(/\$$/, suffix)
-      : jsonPath + suffix;
-    return castJsonEndpoint(fieldRef, modifiedPath, type);
-  }
-
-  const pathSegments = jsonPathToTextSegments(jsonPath);
-
-  const aggregationFunc = aggregation.toUpperCase();
+  const { arraySegments, elementSegments } = splitAtWildcard(segments);
+  const elemAccess = elementSegments.length
+    ? Prisma.sql`elem#>>${toTextSegments(elementSegments)}::text[]`
+    : Prisma.sql`elem#>>'{}'`;
 
   return Prisma.sql`(
-    SELECT ${Prisma.raw(aggregationFunc)}((elem#>>'{}')::${Prisma.raw(type)})
-    FROM jsonb_array_elements((${fieldRef}#>${pathSegments}::text[])::jsonb) AS elem
-  )`;
+      SELECT ${Prisma.raw(aggregation.toUpperCase())}((${elemAccess})::${Prisma.raw(type)})
+      FROM jsonb_array_elements((${fieldRef}#>${toTextSegments(arraySegments)}::text[])::jsonb) AS elem
+    )`;
+}
+
+function isWildcard(segment: JsonPathSegment): boolean {
+  return segment.kind === 'wildcard';
+}
+
+function selectEndpoint(
+  segments: JsonPathSegment[],
+  aggregation: 'first' | 'last',
+): JsonPathSegment[] {
+  const endpoint: JsonPathSegment =
+    aggregation === 'first' ? { kind: 'index', index: '0' } : { kind: 'last' };
+  const wildcardIndex = segments.findIndex(isWildcard);
+  if (wildcardIndex === -1) {
+    return [...segments, endpoint];
+  }
+  return [...segments.slice(0, wildcardIndex), endpoint, ...segments.slice(wildcardIndex + 1)];
+}
+
+function splitAtWildcard(segments: JsonPathSegment[]): {
+  arraySegments: JsonPathSegment[];
+  elementSegments: JsonPathSegment[];
+} {
+  const wildcardIndex = segments.findIndex(isWildcard);
+  if (wildcardIndex === -1) {
+    return { arraySegments: segments, elementSegments: [] };
+  }
+
+  const afterWildcard = segments.slice(wildcardIndex + 1);
+  const nextWildcardIndex = afterWildcard.findIndex(isWildcard);
+  return {
+    arraySegments: segments.slice(0, wildcardIndex),
+    elementSegments:
+      nextWildcardIndex === -1 ? afterWildcard : afterWildcard.slice(0, nextWildcardIndex),
+  };
 }
 
 function castJsonEndpoint(fieldRef: PrismaSql, jsonPath: string, type: string): PrismaSql {
