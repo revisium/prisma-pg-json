@@ -2,6 +2,8 @@ import { Prisma, PrismaSql } from '../../../prisma-adapter';
 import type { JsonFilter } from '../../../types';
 import { extractSearchContext, type SearchContext } from '../../../where/json/search-description';
 import { prepareJsonString, isNonEmptyJsonString } from '../../../where/json/string-description';
+import { describeJsonPathSegments } from '../../../paths/json-path';
+import { toTextSegments } from '../../json-path';
 import { BaseOperator } from './base-operator';
 
 function getSearchInParameter(
@@ -51,6 +53,11 @@ function getQueryFuncAndValue(
     default:
       return { func: 'plainto_tsquery', value };
   }
+}
+
+function toSearchPath(jsonPath: string): string[] {
+  const isRootPath = jsonPath === '' || jsonPath === '$';
+  return isRootPath ? [] : toTextSegments(describeJsonPathSegments(jsonPath));
 }
 
 export class SearchOperator extends BaseOperator<string> {
@@ -119,19 +126,9 @@ export class SearchOperator extends BaseOperator<string> {
       return Prisma.sql`jsonb_to_tsvector(${langLiteral}, ${fieldRef}, '${Prisma.raw(searchInParam)}') @@ ${Prisma.raw(func)}(${langLiteral}, ${queryValue})`;
     }
 
-    const pathArray = this.parseJsonPathToArray(jsonPath);
+    const pathArray = toSearchPath(jsonPath);
 
     return Prisma.sql`jsonb_to_tsvector(${langLiteral}, ${fieldRef} #> ${pathArray}::text[], '${Prisma.raw(searchInParam)}') @@ ${Prisma.raw(func)}(${langLiteral}, ${queryValue})`;
-  }
-
-  private parseJsonPathToArray(jsonPath: string): string[] {
-    if (!jsonPath || jsonPath === '$') {
-      return [];
-    }
-
-    const withoutDollar = jsonPath.startsWith('$.') ? jsonPath.substring(2) : jsonPath;
-
-    return withoutDollar.split(/[.[\]]/).filter((s) => s !== '');
   }
 
   getErrorMessage(context: string): string {

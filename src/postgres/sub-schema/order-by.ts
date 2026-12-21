@@ -7,11 +7,13 @@ import {
 } from '../../sub-schema/order-description';
 import type { SubSchemaOrderDescription } from '../../sub-schema/order-description';
 import { validateSqlIdentifier } from '../../sub-schema/validation';
+import { validateQueryInput } from '../../utils/query-validation';
 import { getColumnRef } from './helpers';
 
 export function compileSubSchemaOrderBy(
   params?: SubSchemaOrderByItem[] | SubSchemaOrderByParamsShape,
 ): PrismaSql {
+  validateQueryInput(params);
   if (!params) {
     return Prisma.empty;
   }

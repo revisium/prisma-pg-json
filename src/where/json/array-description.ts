@@ -1,3 +1,5 @@
+import { assertJsonListSize } from './list-description';
+
 export type ArrayObjectMember = {
   key: string;
   objValue: unknown;
@@ -11,6 +13,7 @@ export function prepareArrayContainsOperand(
   if (!Array.isArray(value)) {
     throw new TypeError(errorMessage);
   }
+  assertJsonListSize(value, 'array_contains');
   return value;
 }
 

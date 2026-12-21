@@ -106,13 +106,16 @@ describe('consumer contract: opaque values and public validation', () => {
     expect(segments).toEqual(['items', '-1', 'name']);
   });
 
-  it.each(['$.items[ 0 ].price', '$."profile.data".rank'])(
-    'preserves an explicitly prefixed PostgreSQL path in the bound query: %s',
-    (jsonPath) => {
+  it.each([
+    ['$.items[ 0 ].price', '$.items[0].price'],
+    ['$."profile.data".rank', '$."profile.data".rank'],
+  ])(
+    'parses an explicitly prefixed path into the bound query: %s',
+    (path, jsonPath) => {
       const query = buildQuery({
         tableName: 'users',
         fieldConfig,
-        where: { data: { path: jsonPath, gt: 10 } },
+        where: { data: { path, gt: 10 } },
       });
       expect(query.values).toContain(`${jsonPath} ? (@ > $val)`);
     },

@@ -20,7 +20,7 @@ export function compileSubSchemaQuery(params: SubSchemaQueryParams): PrismaSql {
   const cte = Prisma.sql`WITH sub_schema_items AS (${cteQueries})`;
 
   const whereClause = where ? compileValidatedWhere(where) : Prisma.empty;
-  const orderByClause = orderBy ? compileSubSchemaOrderByClause(orderBy) : Prisma.empty;
+  const orderByClause = orderBy ? compileValidatedOrderBy(orderBy) : Prisma.empty;
   const paginationClause = Prisma.sql`LIMIT ${take} OFFSET ${skip}`;
 
   return Prisma.sql`
@@ -53,6 +53,13 @@ export function compileSubSchemaCountQuery(
     FROM sub_schema_items
     ${whereClause}
   `;
+}
+
+function compileValidatedOrderBy(
+  orderBy: NonNullable<SubSchemaQueryParams['orderBy']>,
+): PrismaSql {
+  validateQueryInput(orderBy);
+  return compileSubSchemaOrderByClause(orderBy);
 }
 
 function compileValidatedWhere(

@@ -11,6 +11,10 @@ import { jsonArrayCases } from '../cases/json-arrays.cases';
 import { jsonNullMissingCases } from '../cases/json-null-missing.cases';
 import { jsonStringSearchCases } from '../cases/json-strings-search.cases';
 import { jsonPathCases } from '../cases/json-paths.cases';
+import { literalJsonKeyCases } from '../cases/literal-json-keys.cases';
+import { literalStringPatternCases } from '../cases/literal-string-patterns.cases';
+import { jsonMembershipCases } from '../cases/json-membership.cases';
+
 export const allQueryCases = [
   ...contractMatrixCases,
   ...extendedResultCases,
@@ -25,6 +29,9 @@ export const allQueryCases = [
   ...jsonNullMissingCases,
   ...jsonStringSearchCases,
   ...jsonPathCases,
+  ...literalJsonKeyCases,
+  ...literalStringPatternCases,
+  ...jsonMembershipCases,
 ];
 
 export const unsupportedQueryCases = unsupportedRootCases;

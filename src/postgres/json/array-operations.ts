@@ -5,6 +5,7 @@ import {
   prepareArrayContainsOperand,
 } from '../../where/json/array-description';
 import { generateJsonPathLikeRegex, generateJsonPathExistsWithParams, generateJsonPathExistsWithParam, generateJsonBuildObject } from '../jsonpath-expressions';
+import { quoteJsonPathKey } from '../json-path';
 import { generateJsonbValue, escapeRegex } from './utils';
 
 export function generateArrayCondition(
@@ -56,7 +57,7 @@ export function generateArrayCondition(
           }
           return generateJsonPathExistsWithParam(
             Prisma.sql`element.value`,
-            `$ ? (@.${JSON.stringify(key)} == $val)`,
+            `$ ? (@.${quoteJsonPathKey(key)} == $val)`,
             generateJsonbValue(objValue),
           );
         });
@@ -67,7 +68,7 @@ export function generateArrayCondition(
       }
 
       const propertyConditions = propertyChecks.map(
-        ({ key, paramName }) => `@.${JSON.stringify(key)} == $${paramName}`,
+        ({ key, paramName }) => `@.${quoteJsonPathKey(key)} == $${paramName}`,
       );
       const condition = `${jsonPath}[*] ? (${propertyConditions.join(' && ')})`;
 

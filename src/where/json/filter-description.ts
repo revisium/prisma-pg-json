@@ -1,11 +1,20 @@
 import type { JsonFilter } from '../../types';
+import { assertJsonPathInput } from '../../paths/json-path';
 
 export interface JsonPathDescription {
   isValid: boolean;
   isSpecialPath: boolean;
 }
 
+export function assertJsonFilter(filter: unknown, fieldName: string): asserts filter is JsonFilter {
+  if (typeof filter !== 'object' || filter === null || Array.isArray(filter)) {
+    throw new Error(`JSON filter for field ${fieldName} requires an object`);
+  }
+}
+
 export function describeJsonPath(path: JsonFilter['path']): JsonPathDescription {
+  assertJsonPathInput(path);
+
   if ((Array.isArray(path) && path.length === 0) || path === '') {
     return {
       isValid: true,

@@ -1,6 +1,7 @@
 import type { PrismaSql } from '../prisma-adapter';
 import type { CursorValue, OrderByPart } from '../types';
 import { compileKeysetCondition } from '../postgres/keyset';
+import { assertCursorValueCount } from './condition-description';
 
 /**
  * Build a multi-column WHERE condition for keyset (cursor-based) pagination.
@@ -15,6 +16,7 @@ import { compileKeysetCondition } from '../postgres/keyset';
  * @param tiebreaker - Tiebreaker value from `decodeCursor().tiebreaker`
  * @param tiebreakerExpression - SQL expression for the tiebreaker column
  * @param tiebreakerDirection - Sort direction for the tiebreaker (default: DESC)
+ * @throws Error when `cursorValues` and `parts` differ in length
  * @returns Parameterized SQL condition to add to WHERE clause
  */
 export function buildKeysetCondition(
@@ -24,6 +26,7 @@ export function buildKeysetCondition(
   tiebreakerExpression: PrismaSql,
   tiebreakerDirection: 'ASC' | 'DESC' = 'DESC',
 ): PrismaSql {
+  assertCursorValueCount(parts.length, cursorValues.length);
   return compileKeysetCondition(
     parts,
     cursorValues,

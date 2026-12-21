@@ -1,6 +1,11 @@
 import { Prisma, PrismaSql } from '../../prisma-adapter';
-import { parseJsonPath } from '../../paths/json-path';
+import {
+  addressesSingleValue,
+  describeJsonPathSegments,
+  parseJsonPath,
+} from '../../paths/json-path';
 import { nestJsonComparisonValue } from '../../where/json/comparison-description';
+import { toTextSegments } from '../json-path';
 import { generateJsonPathExistsWithParam, generateJsonPathLikeRegex } from '../jsonpath-expressions';
 import { generateJsonbValue, getComparisonOperator, escapeRegex } from './utils';
 
@@ -42,16 +47,12 @@ function handleOptimizedEqualsNot(
   operator: string,
   value: unknown,
 ): PrismaSql | null {
-  if (jsonPath.includes('[*]') || jsonPath.includes('[last]')) {
+  const segments = describeJsonPathSegments(jsonPath);
+  if (!addressesSingleValue(segments)) {
     return null;
   }
 
-  const pathSegments = parseJsonPath(jsonPath);
-  if (pathSegments.includes('last')) {
-    return null;
-  }
-
-  const pathExpression = Prisma.sql`${fieldRef}#>${pathSegments}::text[]`;
+  const pathExpression = Prisma.sql`${fieldRef}#>${toTextSegments(segments)}::text[]`;
   const jsonbValue = generateJsonbValue(value);
 
   if (operator === 'equals') {

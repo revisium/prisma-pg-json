@@ -1,4 +1,32 @@
-import { parseJsonPath } from '../paths/json-path';
+import type { JsonPathInput } from '../types';
+import { describeJsonPathSegments, type JsonPathSegment } from '../paths/json-path';
+
+const PLAIN_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+export function quoteJsonPathKey(key: string): string {
+  return JSON.stringify(key);
+}
+
+function isPlainKey(key: string): boolean {
+  return PLAIN_KEY.test(key) && key !== 'last';
+}
+
+function renderSegment(segment: JsonPathSegment): string {
+  switch (segment.kind) {
+    case 'wildcard':
+      return '[*]';
+    case 'last':
+      return '[last]';
+    case 'index':
+      return `[${segment.index}]`;
+    case 'key':
+      return `.${isPlainKey(segment.key) ? segment.key : quoteJsonPathKey(segment.key)}`;
+  }
+}
+
+export function renderJsonPath(segments: JsonPathSegment[]): string {
+  return `$${segments.map(renderSegment).join('')}`;
+}
 
 /**
  * Convert path to PostgreSQL JSON Path format
@@ -12,66 +40,23 @@ import { parseJsonPath } from '../paths/json-path';
  * convertToJsonPath('products[*].tags') // '$.products[*].tags'
  * convertToJsonPath(['user', 'email']) // '$.user.email'
  * convertToJsonPath(['items', '0', 'name']) // '$.items[0].name'
- * convertToJsonPath(['products', '*', 'tags']) // '$.products[*].tags'
+ * convertToJsonPath(['user', 'first name']) // '$.user."first name"'
  */
-export function convertToJsonPath(path: string | string[]): string {
-  let normalizedPath: string[];
-
-  if (typeof path === 'string') {
-    if (path.startsWith('$.')) {
-      return path;
-    }
-
-    if (!path || path.trim() === '') {
-      throw new Error('JSON path cannot be empty');
-    }
-
-    if (path === '$') {
-      throw new Error('Root path $ is not supported');
-    }
-
-    normalizedPath = parseJsonPath(path);
-  } else {
-    normalizedPath = path.map((segment) => {
-      if (typeof segment === 'string' && /^-\d+$/.test(segment)) {
-        const index = Number.parseInt(segment, 10);
-        if (index === -1) {
-          return 'last';
-        } else {
-          throw new Error(
-            `Negative index ${index} is not supported yet. Only -1 (converted to 'last') is supported.`,
-          );
-        }
-      }
-      return segment;
-    });
-  }
-
-  if (normalizedPath.length === 0) {
-    throw new Error('JSON path cannot be empty');
-  }
-
-  return (
-    '$.' +
-    normalizedPath
-      .map((segment) => {
-        if (segment === '*') {
-          return '[*]';
-        }
-        if (segment === 'last') {
-          return '[last]';
-        }
-        if (/^-?\d+$/.test(segment)) {
-          return `[${segment}]`;
-        }
-        return segment;
-      })
-      .join('.')
-      .replaceAll('.[', '[')
-  ); // Fix .[ to [
+export function convertToJsonPath(path: JsonPathInput): string {
+  return renderJsonPath(describeJsonPathSegments(path));
 }
 
-export function jsonPathToTextSegments(jsonPath: string): string[] {
-  if (!jsonPath) return [];
-  return parseJsonPath(jsonPath).map((segment) => (segment === 'last' ? '-1' : segment));
+export function toTextSegments(segments: JsonPathSegment[]): string[] {
+  return segments.map((segment) => {
+    switch (segment.kind) {
+      case 'wildcard':
+        return '*';
+      case 'last':
+        return '-1';
+      case 'index':
+        return segment.index;
+      case 'key':
+        return segment.key;
+    }
+  });
 }

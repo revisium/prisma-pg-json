@@ -36,15 +36,15 @@ function compileStringDescription(
         ? Prisma.sql`LOWER(${fieldRef}) = LOWER(${description.readValue()})`
         : Prisma.sql`${fieldRef} = ${description.readValue()}`;
     case 'contains': {
-      const pattern = `%${description.readValue()}%`;
+      const pattern = `%${escapeLikePattern(description.readValue())}%`;
       return likeCondition(fieldRef, pattern, description.isCaseInsensitive);
     }
     case 'startsWith': {
-      const pattern = `${description.readValue()}%`;
+      const pattern = `${escapeLikePattern(description.readValue())}%`;
       return likeCondition(fieldRef, pattern, description.isCaseInsensitive);
     }
     case 'endsWith': {
-      const pattern = `%${description.readValue()}`;
+      const pattern = `%${escapeLikePattern(description.readValue())}`;
       return likeCondition(fieldRef, pattern, description.isCaseInsensitive);
     }
     case 'in':
@@ -78,6 +78,10 @@ function compileStringDescription(
       return Prisma.sql`NOT (${notCondition})`;
     }
   }
+}
+
+function escapeLikePattern(value: string): string {
+  return String(value).replaceAll(/[\\%_]/g, String.raw`\$&`);
 }
 
 function likeCondition(

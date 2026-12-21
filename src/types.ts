@@ -43,8 +43,10 @@ export type DateFilter = {
   notIn?: (string | Date)[];
 };
 
+export type JsonPathInput = string | (string | number)[];
+
 export type JsonFilter = {
-  path: string | string[];
+  path: JsonPathInput;
   equals?: unknown;
   not?: unknown;
   string_contains?: string;
@@ -101,7 +103,7 @@ export type FieldConfig = {
 };
 
 export interface JsonOrderByInput {
-  path: string | string[];
+  path: JsonPathInput;
   direction?: 'asc' | 'desc';
   type?: 'text' | 'int' | 'float' | 'boolean' | 'timestamp';
   aggregation?: 'first' | 'last' | 'min' | 'max' | 'avg';

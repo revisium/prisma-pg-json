@@ -1,6 +1,6 @@
 import { Prisma, PrismaSql } from '../../../prisma-adapter';
 import { prepareJsonMembershipOperand } from '../../../where/json/comparison-description';
-import { generateJsonPathCondition } from '../comparison';
+import { generateJsonMembership } from '../membership';
 import { BaseOperator } from './base-operator';
 
 export class InOperator extends BaseOperator<unknown[]> {
@@ -24,11 +24,7 @@ export class InOperator extends BaseOperator<unknown[]> {
       return Prisma.sql`FALSE`;
     }
 
-    const inConditions = value.map((v) =>
-      generateJsonPathCondition(fieldRef, jsonPath, 'equals', v, isInsensitive),
-    );
-
-    return Prisma.sql`(${Prisma.join(inConditions, ' OR ')})`;
+    return generateJsonMembership(fieldRef, jsonPath, this.key, value, isInsensitive);
   }
 
   getErrorMessage(context: string): string {

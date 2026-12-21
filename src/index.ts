@@ -12,6 +12,7 @@ export { parseJsonPath, arrayToJsonPath, validateJsonPath } from './utils/parseJ
 export { encodeCursor, decodeCursor, computeSortHash, extractCursorValues } from './keyset';
 export { buildKeysetCondition } from './keyset';
 export type { CursorValue } from './types';
+export { MAX_JSON_LIST_VALUES } from './where/json/list-description';
 export { SEARCH_LANGUAGES } from './where/json/search-description';
 export type { SearchLanguage } from './where/json/search-description';
 export {

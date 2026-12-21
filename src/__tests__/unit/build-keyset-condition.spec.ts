@@ -129,6 +129,19 @@ describe('buildKeysetCondition', () => {
     });
   });
 
+  describe('cursor value count', () => {
+    const parts = [regularPart('createdAt', 'DESC'), regularPart('id', 'ASC')];
+
+    it.each<[string, CursorValue[]]>([
+      ['too few', ['2025-01-01']],
+      ['too many', ['2025-01-01', 'row-5', 'extra']],
+    ])('should reject %s cursor values', (_name, cursorValues) => {
+      expect(() => buildKeysetCondition(parts, cursorValues, 'tid-1', tiebreakerExpr)).toThrow(
+        `Keyset cursor requires 2 values to match the sort columns, got ${cursorValues.length}`,
+      );
+    });
+  });
+
   describe('JSON expressions', () => {
     it('should work with JSON field expressions', () => {
       const { text, values } = buildAndStringify(

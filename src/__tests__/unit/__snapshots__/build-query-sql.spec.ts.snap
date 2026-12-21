@@ -152,10 +152,8 @@ WHERE
     )
   )
   AND NOT (
-    (
-      u."data" #> ARRAY['status']::text[] = to_jsonb(CAST('banned' AS text))
-      OR u."data" #> ARRAY['status']::text[] = to_jsonb(CAST('suspended' AS text))
-      OR u."data" #> ARRAY['status']::text[] = to_jsonb(CAST('inactive' AS text))
+    (u."data" #> ARRAY['status']::text[]) = ANY (
+      ARRAY['"banned"', '"suspended"', '"inactive"']::text[]::jsonb[]
     )
   )
 ORDER BY
@@ -380,15 +378,10 @@ FROM
   "users" u
 WHERE
   (
-    (
-      u."data" #> ARRAY['role']::text[] = to_jsonb(CAST('admin' AS text))
-      OR u."data" #> ARRAY['role']::text[] = to_jsonb(CAST('moderator' AS text))
-      OR u."data" #> ARRAY['role']::text[] = to_jsonb(CAST('editor' AS text))
+    (u."data" #> ARRAY['role']::text[]) = ANY (
+      ARRAY['"admin"', '"moderator"', '"editor"']::text[]::jsonb[]
     )
-    AND (
-      u."data" #> ARRAY['status']::text[] != to_jsonb(CAST('banned' AS text))
-      AND u."data" #> ARRAY['status']::text[] != to_jsonb(CAST('suspended' AS text))
-    )
+    AND (u."data" #> ARRAY['status']::text[]) != ALL (ARRAY['"banned"', '"suspended"']::text[]::jsonb[])
   )
 LIMIT
   50
