@@ -107,10 +107,14 @@ export const queryCases: QueryCase[] = [
       sql: {
         text: `
         SELECT u."id" FROM "users" u
-        WHERE jsonb_path_exists(u."data", $1::jsonpath, $2::jsonb)
-        LIMIT $3 OFFSET $4
+        WHERE (
+          jsonb_typeof(u."data"#>$1::text[]) = 'array'
+          AND jsonb_path_exists(u."data", $2::jsonpath, $3::jsonb)
+        )
+        LIMIT $4 OFFSET $5
       `,
         parameters: [
+          ['items'],
           String.raw`$.items[*] ? (@."role == \"user\" || @.role" == $val00)`,
           '{"val00":"admin"}',
           50,

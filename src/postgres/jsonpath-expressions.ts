@@ -49,6 +49,14 @@ export function generateJsonPathExistsWithParams(
 }
 
 /**
+ * Turn an unknown result for a present document into "no match".
+ * A NULL column stays unknown, so that negating the filter does not select it.
+ */
+export function treatMissingValueAsNoMatch(fieldRef: PrismaSql, condition: PrismaSql): PrismaSql {
+  return Prisma.sql`CASE WHEN ${fieldRef} IS NOT NULL THEN COALESCE(${condition}, FALSE) END`;
+}
+
+/**
  * Generate jsonb_path_exists expression with like_regex using parameterized queries
  * @param fieldRef - Field reference
  * @param jsonPath - JSONPath string

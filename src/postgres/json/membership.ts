@@ -1,5 +1,5 @@
 import { Prisma, PrismaSql } from '../../prisma-adapter';
-import { addressesSingleValue, describeJsonPathSegments } from '../../paths/json-path';
+import { addressesFixedPosition, describeJsonPathSegments } from '../../paths/json-path';
 import { assertJsonListSize, canCompareAsSet } from '../../where/json/list-description';
 import { toTextSegments } from '../json-path';
 import { generateJsonPathCondition } from './comparison';
@@ -14,7 +14,7 @@ export function generateJsonMembership(
   isInsensitive: boolean,
 ): PrismaSql {
   const segments = describeJsonPathSegments(jsonPath);
-  if (addressesSingleValue(segments) && canCompareAsSet(values, isInsensitive)) {
+  if (addressesFixedPosition(segments) && canCompareAsSet(values, isInsensitive)) {
     return generateSetComparison(fieldRef, toTextSegments(segments), operator, values);
   }
 

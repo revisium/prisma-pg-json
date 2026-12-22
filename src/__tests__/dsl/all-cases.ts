@@ -13,6 +13,7 @@ import { jsonStringSearchCases } from '../cases/json-strings-search.cases';
 import { jsonPathCases } from '../cases/json-paths.cases';
 import { literalJsonKeyCases } from '../cases/literal-json-keys.cases';
 import { literalStringPatternCases } from '../cases/literal-string-patterns.cases';
+import { jsonFilterConsistencyCases } from '../cases/json-filter-consistency.cases';
 import { jsonMembershipCases } from '../cases/json-membership.cases';
 
 export const allQueryCases = [
@@ -32,6 +33,7 @@ export const allQueryCases = [
   ...literalJsonKeyCases,
   ...literalStringPatternCases,
   ...jsonMembershipCases,
+  ...jsonFilterConsistencyCases,
 ];
 
 export const unsupportedQueryCases = unsupportedRootCases;

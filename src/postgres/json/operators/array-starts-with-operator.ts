@@ -1,6 +1,7 @@
 import { Prisma, PrismaSql } from '../../../prisma-adapter';
 import { isJsonOperand } from '../../../where/json/comparison-description';
 import { generateJsonbValue, escapeRegex } from '../utils';
+import { matchPathArray } from '../selected-values';
 import { BaseOperator } from './base-operator';
 import {
   generateJsonPathLikeRegex,
@@ -20,8 +21,6 @@ export class ArrayStartsWithOperator extends BaseOperator<unknown> {
     value: unknown,
     isInsensitive: boolean,
   ): PrismaSql {
-    const fullPath = `${jsonPath}[0]`;
-
     // Compare structured endpoints as JSONB; JSONPath equality unwraps nested arrays.
     if (value !== null && typeof value === 'object') {
       return Prisma.sql`EXISTS (
@@ -31,14 +30,24 @@ export class ArrayStartsWithOperator extends BaseOperator<unknown> {
       )`;
     }
 
+    return matchPathArray(fieldRef, jsonPath, (source, sourcePath) =>
+      this.matchEndpoint(source, `${sourcePath}[0]`, value, isInsensitive),
+    );
+  }
+
+  private matchEndpoint(
+    source: PrismaSql,
+    endpointPath: string,
+    value: unknown,
+    isInsensitive: boolean,
+  ): PrismaSql {
     if (isInsensitive && typeof value === 'string') {
-      const escapedValue = escapeRegex(value);
-      const pattern = `^${escapedValue}$`;
-      return generateJsonPathLikeRegex(fieldRef, fullPath, pattern, true);
-    } else {
-      const jsonbValue = generateJsonbValue(value);
-      const condition = `${fullPath} ? (@ == $val)`;
-      return generateJsonPathExistsWithParam(fieldRef, condition, jsonbValue);
+      return generateJsonPathLikeRegex(source, endpointPath, `^${escapeRegex(value)}$`, true);
     }
+    return generateJsonPathExistsWithParam(
+      source,
+      `${endpointPath} ? (@ == $val)`,
+      generateJsonbValue(value),
+    );
   }
 }

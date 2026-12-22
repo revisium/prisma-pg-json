@@ -1,64 +1,120 @@
 import { Prisma, PrismaSql } from '../../prisma-adapter';
 import {
+  addressesFixedPosition,
+  addressesObjectKeys,
   addressesSingleValue,
   describeJsonPathSegments,
-  parseJsonPath,
+  type JsonPathSegment,
 } from '../../paths/json-path';
-import { nestJsonComparisonValue } from '../../where/json/comparison-description';
+import {
+  isJsonObjectOperand,
+  nestJsonComparisonValue,
+} from '../../where/json/comparison-description';
 import { toTextSegments } from '../json-path';
-import { generateJsonPathExistsWithParam, generateJsonPathLikeRegex } from '../jsonpath-expressions';
+import {
+  generateJsonPathExistsWithParam,
+  generateJsonPathLikeRegex,
+  treatMissingValueAsNoMatch,
+} from '../jsonpath-expressions';
+import { generateAddressedValue, matchAnySelectedValue, matchPathValue } from './selected-values';
 import { generateJsonbValue, getComparisonOperator, escapeRegex } from './utils';
 
-function handleObjectComparison(
+function exactPattern(value: string): string {
+  return `^${escapeRegex(value)}$`;
+}
+
+function generateObjectEquality(
   fieldRef: PrismaSql,
   jsonPath: string,
-  operator: string,
+  segments: JsonPathSegment[],
   value: object,
-): PrismaSql | null {
-  const pathSegments = parseJsonPath(jsonPath);
-  const nestedValue = nestJsonComparisonValue(pathSegments, value);
+): PrismaSql {
+  if (addressesObjectKeys(segments)) {
+    return generateIndexableContainment(fieldRef, segments, value);
+  }
 
-  if (operator === 'equals') {
-    return Prisma.sql`${fieldRef} @> ${JSON.stringify(nestedValue)}::jsonb`;
+  const containsOperand = (selected: PrismaSql) =>
+    Prisma.sql`${selected} @> ${generateJsonbValue(value)}`;
+
+  if (addressesSingleValue(segments)) {
+    const containment = containsOperand(generateAddressedValue(fieldRef, segments));
+    return treatMissingValueAsNoMatch(fieldRef, containment);
   }
-  if (operator === 'not') {
-    return Prisma.sql`NOT (${fieldRef} @> ${JSON.stringify(nestedValue)}::jsonb)`;
-  }
-  return null;
+  return matchAnySelectedValue(fieldRef, jsonPath, containsOperand);
 }
 
-function handleInsensitiveString(
+// Containment on the whole column can use a GIN index.
+function generateIndexableContainment(
+  fieldRef: PrismaSql,
+  segments: JsonPathSegment[],
+  value: object,
+): PrismaSql {
+  const nestedValue = nestJsonComparisonValue(toTextSegments(segments), value);
+  return Prisma.sql`${fieldRef} @> ${JSON.stringify(nestedValue)}::jsonb`;
+}
+
+function generateEquality(
   fieldRef: PrismaSql,
   jsonPath: string,
-  operator: string,
-  value: string,
+  value: unknown,
+  isInsensitive: boolean,
 ): PrismaSql {
-  const pattern = `^${escapeRegex(value)}$`;
+  const segments = describeJsonPathSegments(jsonPath);
 
-  if (operator === 'not') {
-    return Prisma.sql`NOT ${generateJsonPathLikeRegex(fieldRef, jsonPath, pattern, true)}`;
+  if (isJsonObjectOperand(value)) {
+    return generateObjectEquality(fieldRef, jsonPath, segments, value);
   }
-  return generateJsonPathLikeRegex(fieldRef, jsonPath, pattern, true);
+  if (isInsensitive && typeof value === 'string') {
+    return generateJsonPathLikeRegex(fieldRef, jsonPath, exactPattern(value), true);
+  }
+  if (addressesFixedPosition(segments)) {
+    return Prisma.sql`${generateAddressedValue(fieldRef, segments)} = ${generateJsonbValue(value)}`;
+  }
+  if (Array.isArray(value)) {
+    return matchPathValue(
+      fieldRef,
+      jsonPath,
+      (selected) => Prisma.sql`${selected} = ${generateJsonbValue(value)}`,
+    );
+  }
+  return generateScalarComparison(fieldRef, jsonPath, 'equals', value);
 }
 
-function handleOptimizedEqualsNot(
+function generateInequality(
+  fieldRef: PrismaSql,
+  jsonPath: string,
+  value: unknown,
+  isInsensitive: boolean,
+): PrismaSql {
+  return matchPathValue(fieldRef, jsonPath, (selected) =>
+    generateValueInequality(selected, value, isInsensitive),
+  );
+}
+
+function generateValueInequality(
+  selected: PrismaSql,
+  value: unknown,
+  isInsensitive: boolean,
+): PrismaSql {
+  if (isJsonObjectOperand(value)) {
+    return Prisma.sql`NOT (${selected} @> ${generateJsonbValue(value)})`;
+  }
+  if (isInsensitive && typeof value === 'string') {
+    return Prisma.sql`NOT ${generateJsonPathLikeRegex(selected, '$', exactPattern(value), true)}`;
+  }
+  return Prisma.sql`${selected} != ${generateJsonbValue(value)}`;
+}
+
+function generateScalarComparison(
   fieldRef: PrismaSql,
   jsonPath: string,
   operator: string,
   value: unknown,
-): PrismaSql | null {
-  const segments = describeJsonPathSegments(jsonPath);
-  if (!addressesSingleValue(segments)) {
-    return null;
-  }
-
-  const pathExpression = Prisma.sql`${fieldRef}#>${toTextSegments(segments)}::text[]`;
+): PrismaSql {
   const jsonbValue = generateJsonbValue(value);
+  const condition = `${jsonPath} ? (@ ${getComparisonOperator(operator)} $val)`;
 
-  if (operator === 'equals') {
-    return Prisma.sql`${pathExpression} = ${jsonbValue}`;
-  }
-  return Prisma.sql`${pathExpression} != ${jsonbValue}`;
+  return generateJsonPathExistsWithParam(fieldRef, condition, jsonbValue);
 }
 
 export function generateJsonPathCondition(
@@ -66,29 +122,14 @@ export function generateJsonPathCondition(
   jsonPath: string,
   operator: string,
   value: unknown,
-  isInsensitive: boolean = false,
+  isInsensitive: boolean,
 ): PrismaSql {
-  // For complex object comparisons, use @> operator (GIN-optimized)
-  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-    const result = handleObjectComparison(fieldRef, jsonPath, operator, value);
-    if (result) return result;
+  switch (operator) {
+    case 'equals':
+      return generateEquality(fieldRef, jsonPath, value, isInsensitive);
+    case 'not':
+      return generateInequality(fieldRef, jsonPath, value, isInsensitive);
+    default:
+      return generateScalarComparison(fieldRef, jsonPath, operator, value);
   }
-
-  // Handle case insensitive string operations for equals/not
-  if (isInsensitive && typeof value === 'string' && (operator === 'equals' || operator === 'not')) {
-    return handleInsensitiveString(fieldRef, jsonPath, operator, value);
-  }
-
-  // Optimize simple equals/not with #> operator for better performance
-  if (operator === 'equals' || operator === 'not') {
-    const result = handleOptimizedEqualsNot(fieldRef, jsonPath, operator, value);
-    if (result) return result;
-  }
-
-  // Complex comparison operations use jsonb_path_exists
-  const jsonbValue = generateJsonbValue(value);
-  const comparisonOp = getComparisonOperator(operator);
-  const condition = `${jsonPath} ? (@ ${comparisonOp} $val)`;
-
-  return generateJsonPathExistsWithParam(fieldRef, condition, jsonbValue);
 }

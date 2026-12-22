@@ -90,8 +90,6 @@ const characterData = {
   items: [{ image: file }],
 };
 
-const EXAMPLE_REJECTED_BY_LIBRARY = '{"metadata":{"path":["reviews"],"array_contains":{"rating":5,"verified":true}}}';
-
 describe('README examples', () => {
   const prisma = createTestClient();
 
@@ -145,11 +143,8 @@ describe('README examples', () => {
     return typeof value === 'string' ? value : value.direction;
   }
 
-  const supportedExamples = clauseExamples.filter(
-    ({ value }) => JSON.stringify(value) !== EXAMPLE_REJECTED_BY_LIBRARY,
-  );
   const examplesOf = (api: string, clause: string) =>
-    supportedExamples.filter((example) => example.api === api && example.clause === clause);
+    clauseExamples.filter((example) => example.api === api && example.clause === clause);
 
   it('every where and orderBy in the code blocks is extracted', () => {
     expect(clauseCounts.extracted).toBe(clauseCounts.written);
