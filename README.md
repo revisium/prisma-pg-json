@@ -381,8 +381,8 @@ metadata: {
   path: ['config', 'enabled'],     // Required: JSON path (string | (string | number)[])
 
   // Value comparisons
-  equals: true,                    // Exact match
-  not: false,                      // Not equal
+  equals: true,                    // Exact match; an object value tests containment
+  not: false,                      // Not equal; an object value tests non-containment
 
   // String operations (on JSON strings)
   string_contains: 'text',         // Contains substring
@@ -414,6 +414,8 @@ metadata: {
   mode: 'insensitive'              // Case-insensitive matching
 }
 ```
+
+`equals` and `not` with an object value test containment, as PostgreSQL `@>` does: `{ path: 'owner', equals: { role: 'admin' } }` matches `{ "role": "admin", "name": "Ann" }`, and `equals: {}` matches any object. Other values are compared exactly.
 
 For `gt`, `gte`, `lt`, `lte`, `string_*` and case-insensitive equality, a path without `[*]` that meets an array applies to its elements, as PostgreSQL jsonpath does in lax mode: `{ path: 'items.price', gt: 5 }` matches when any element of `items` has such a price. `array_*` operators match only when the value at the path is an array.
 
