@@ -18,14 +18,17 @@ const LITERAL_KEYS = [
   '**',
   'n*',
   '$',
-  '$.n',
   'price$',
-  'n.n',
-  'items[*]',
   'size()',
   'ключ',
-  '',
   '99999999999',
+];
+
+const KEYS_WRITTEN_QUOTED = ['$.n', 'n.n', 'items[*]', ''];
+
+const literalKeyPaths = [
+  ...LITERAL_KEYS.map((key) => ({ key, path: [key] })),
+  ...KEYS_WRITTEN_QUOTED.map((key) => ({ key, path: [JSON.stringify(key)] })),
 ];
 
 const literalKeyFilters: Array<{ operator: string; filter: Omit<JsonFilter, 'path'>; value: unknown }> = [
@@ -38,7 +41,7 @@ const literalKeyFilters: Array<{ operator: string; filter: Omit<JsonFilter, 'pat
   { operator: 'search', filter: { search: 'target' }, value: 'target' },
 ];
 
-const literalFilterCases = LITERAL_KEYS.flatMap((key) =>
+const literalFilterCases = literalKeyPaths.flatMap(({ key, path }) =>
   literalKeyFilters.map(
     ({ operator, filter, value }): QueryCase => ({
       name: `JSON ${operator} addresses only the literal key ${JSON.stringify(key)}`,
@@ -46,7 +49,7 @@ const literalFilterCases = LITERAL_KEYS.flatMap((key) =>
         { id: 'literal', data: { [key]: value } as never },
         { id: 'other', data: { n: value, items: [value], nested: { n: value } } as never },
       ],
-      query: { ...query, where: { data: { path: [key], ...filter } } },
+      query: { ...query, where: { data: { path, ...filter } } },
       expected: { rows: [{ id: 'literal' }] },
     }),
   ),
@@ -64,7 +67,7 @@ const literalOrders: Array<{
   { name: 'max element', order: { type: 'int', aggregation: 'max' }, low: [1, 1], high: [0, 2] },
 ];
 
-const literalOrderCases = LITERAL_KEYS.flatMap((key) =>
+const literalOrderCases = literalKeyPaths.flatMap(({ key, path }) =>
   literalOrders.map(
     ({ name, order, low, high }): QueryCase => ({
       name: `JSON ordering by ${name} addresses the literal key ${JSON.stringify(key)}`,
@@ -72,7 +75,7 @@ const literalOrderCases = LITERAL_KEYS.flatMap((key) =>
         { id: 'high', data: { [key]: high } as never },
         { id: 'low', data: { [key]: low } as never },
       ],
-      query: { ...query, orderBy: { data: { path: [key], direction: 'asc', ...order } } },
+      query: { ...query, orderBy: { data: { path, direction: 'asc', ...order } } },
       expected: { rows: [{ id: 'low' }, { id: 'high' }] },
     }),
   ),
@@ -88,7 +91,7 @@ const wildcardMemberOrderCases = (['first', 'last', 'max'] as const).map(
     query: {
       ...query,
       orderBy: {
-        data: { path: ['items', '*', 'a [*] b'], type: 'int', direction: 'asc', aggregation },
+        data: { path: ['items', '*', '"a [*] b"'], type: 'int', direction: 'asc', aggregation },
       },
     },
     expected: { rows: [{ id: 'low' }, { id: 'high' }] },

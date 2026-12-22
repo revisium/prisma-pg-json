@@ -27,7 +27,7 @@ describe('JSON path keys are quoted in the bound jsonpath', () => {
     [['my key'], '$."my key"'],
     [['a"b\\c'], String.raw`$."a\"b\\c"`],
     [['tab\tkey\u0001'], String.raw`$."tab\tkey\u0001"`],
-    [['a.b'], '$."a.b"'],
+    [['"a.b"'], '$."a.b"'],
     [['007'], '$."007"'],
     [['1a'], '$."1a"'],
     [['ключ'], '$."ключ"'],
@@ -53,11 +53,11 @@ describe('JSON path keys are quoted in the bound jsonpath', () => {
   });
 
   it('binds decoded keys as text segments for sorting', () => {
-    expect(orderValues({ path: ['a.b', '-1'] })).toEqual([['a.b', '-1']]);
+    expect(orderValues({ path: ['"a.b"', '-1'] })).toEqual([['a.b', '-1']]);
   });
 
   it('keeps wildcard-looking keys out of aggregation wildcards', () => {
-    expect(orderValues({ path: ['a[*]b', '*', 'c[*]'], aggregation: 'max' })).toEqual([
+    expect(orderValues({ path: ['"a[*]b"', '*', '"c[*]"'], aggregation: 'max' })).toEqual([
       ['c[*]'],
       ['a[*]b'],
     ]);

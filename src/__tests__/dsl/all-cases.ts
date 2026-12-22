@@ -12,6 +12,7 @@ import { jsonNullMissingCases } from '../cases/json-null-missing.cases';
 import { jsonStringSearchCases } from '../cases/json-strings-search.cases';
 import { jsonPathCases } from '../cases/json-paths.cases';
 import { literalJsonKeyCases } from '../cases/literal-json-keys.cases';
+import { arrayPathFragmentCases } from '../cases/array-path-fragments.cases';
 import { literalStringPatternCases } from '../cases/literal-string-patterns.cases';
 import { jsonFilterConsistencyCases } from '../cases/json-filter-consistency.cases';
 import { jsonMembershipCases } from '../cases/json-membership.cases';
@@ -31,6 +32,7 @@ export const allQueryCases = [
   ...jsonStringSearchCases,
   ...jsonPathCases,
   ...literalJsonKeyCases,
+  ...arrayPathFragmentCases,
   ...literalStringPatternCases,
   ...jsonMembershipCases,
   ...jsonFilterConsistencyCases,

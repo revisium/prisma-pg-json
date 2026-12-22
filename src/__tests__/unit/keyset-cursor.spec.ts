@@ -173,4 +173,35 @@ describe('keyset-cursor', () => {
       expect(computeSortHash(numeric)).toBe(computeSortHash(textual));
     });
   });
+
+  describe('array path fragments', () => {
+    const partFor = (path: JsonOrderByInput['path']): OrderByPart => ({
+      ...jsonPart('data', 'a', 'text', 'ASC'),
+      jsonConfig: { path, type: 'text', direction: 'asc' },
+    });
+
+    it.each<[JsonOrderByInput['path'], object]>([
+      [['a.b'], { a: { b: 'value' }, 'a.b': 'dotted' }],
+      [['$.a.b'], { a: { b: 'value' } }],
+      [['items[0].name'], { items: [{ name: 'value' }] }],
+      [['items[-1]', 'name'], { items: [{ name: 'first' }, { name: 'value' }] }],
+      [['"a.b"'], { a: { b: 'nested' }, 'a.b': 'value' }],
+    ])('should extract the value at %j', (path, data) => {
+      expect(extractCursorValues({ data }, [partFor(path)])).toEqual(['value']);
+    });
+
+    it('should keep one released hash for every spelling of a nested path', () => {
+      const spellings: Array<JsonOrderByInput['path']> = ['a.b', ['a', 'b'], ['a.b']];
+
+      expect(spellings.map((path) => computeSortHash([partFor(path)]))).toEqual([
+        '92b6e510d2675bcb',
+        '92b6e510d2675bcb',
+        '92b6e510d2675bcb',
+      ]);
+    });
+
+    it('should distinguish a dotted key from a nested path', () => {
+      expect(computeSortHash([partFor(['"a.b"'])])).not.toBe(computeSortHash([partFor(['a.b'])]));
+    });
+  });
 });
