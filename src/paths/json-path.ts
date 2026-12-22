@@ -189,7 +189,23 @@ export function describeJsonPathSegments(path: JsonPathInput): JsonPathSegment[]
 }
 
 export function addressesSingleValue(segments: JsonPathSegment[]): boolean {
+  return segments.every(({ kind }) => kind !== 'wildcard');
+}
+
+export function addressesFixedPosition(segments: JsonPathSegment[]): boolean {
   return segments.every(({ kind }) => kind === 'key' || kind === 'index');
+}
+
+/**
+ * In lax mode a key applied to an array is looked up in each of its elements,
+ * so a key after the first segment can select several values, like a wildcard.
+ */
+export function canSelectSeveralValues(segments: JsonPathSegment[]): boolean {
+  return segments.some(({ kind }, index) => kind === 'wildcard' || (kind === 'key' && index > 0));
+}
+
+export function addressesObjectKeys(segments: JsonPathSegment[]): boolean {
+  return segments.every(({ kind }) => kind === 'key');
 }
 
 /**

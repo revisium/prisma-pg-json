@@ -2,13 +2,13 @@ import 'dotenv/config';
 import { Prisma } from '@prisma/client';
 import { configurePrisma, type JsonPathInput } from '../../index';
 import {
+  annotationOf,
   corpusFilters,
   corpusOperators,
   corpusOrders,
   corpusPaths,
   corpusRows,
   equivalentPaths,
-  questionAbout,
 } from '../cases/result-corpus.cases';
 import { createTestClient, describeOutcome } from '../dsl/execute-query';
 import { fieldConfig, type QueryCase } from '../dsl/query-case';
@@ -59,8 +59,8 @@ describe('result corpus: PostgreSQL results', () => {
   async function annotatedFilterOutcomes(path: JsonPathInput): Promise<string[]> {
     const outcomes = await filterOutcomes(path);
     return outcomes.map((outcome, index) => {
-      const question = questionAbout(path, corpusOperators[index]);
-      return question ? `${outcome} (questionable: ${question})` : outcome;
+      const annotation = annotationOf(path, corpusOperators[index]);
+      return annotation ? `${outcome} (${annotation})` : outcome;
     });
   }
 

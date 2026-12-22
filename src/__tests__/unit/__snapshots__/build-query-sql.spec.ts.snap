@@ -128,21 +128,27 @@ WHERE
         u."data",
         '$.bio ? (@ like_regex ".*developer.*")'::jsonpath
       )
-      OR jsonb_path_exists(
-        u."data",
-        '$.skills[*] ? (@ == $val0)'::jsonpath,
-        jsonb_build_object(
-          CAST('val0' AS text),
-          to_jsonb(CAST('javascript' AS text))
-        )::jsonb
+      OR (
+        jsonb_typeof(u."data" #> ARRAY['skills']::text[]) = 'array'
+        AND jsonb_path_exists(
+          u."data",
+          '$.skills[*] ? (@ == $val0)'::jsonpath,
+          jsonb_build_object(
+            CAST('val0' AS text),
+            to_jsonb(CAST('javascript' AS text))
+          )::jsonb
+        )
       )
-      AND jsonb_path_exists(
-        u."data",
-        '$.skills[*] ? (@ == $val1)'::jsonpath,
-        jsonb_build_object(
-          CAST('val1' AS text),
-          to_jsonb(CAST('typescript' AS text))
-        )::jsonb
+      AND (
+        jsonb_typeof(u."data" #> ARRAY['skills']::text[]) = 'array'
+        AND jsonb_path_exists(
+          u."data",
+          '$.skills[*] ? (@ == $val1)'::jsonpath,
+          jsonb_build_object(
+            CAST('val1' AS text),
+            to_jsonb(CAST('typescript' AS text))
+          )::jsonb
+        )
       )
     )
     AND jsonb_path_exists(
@@ -287,31 +293,43 @@ FROM
   "users" u
 WHERE
   (
-    jsonb_path_exists(
-      u."data",
-      '$.tags[*] ? (@ == $val0)'::jsonpath,
-      jsonb_build_object(
-        CAST('val0' AS text),
-        to_jsonb(CAST('typescript' AS text))
-      )::jsonb
+    (
+      jsonb_typeof(u."data" #> ARRAY['tags']::text[]) = 'array'
+      AND jsonb_path_exists(
+        u."data",
+        '$.tags[*] ? (@ == $val0)'::jsonpath,
+        jsonb_build_object(
+          CAST('val0' AS text),
+          to_jsonb(CAST('typescript' AS text))
+        )::jsonb
+      )
     )
-    AND jsonb_path_exists(
-      u."data",
-      '$.tags[*] ? (@ == $val1)'::jsonpath,
-      jsonb_build_object(
-        CAST('val1' AS text),
-        to_jsonb(CAST('react' AS text))
-      )::jsonb
+    AND (
+      jsonb_typeof(u."data" #> ARRAY['tags']::text[]) = 'array'
+      AND jsonb_path_exists(
+        u."data",
+        '$.tags[*] ? (@ == $val1)'::jsonpath,
+        jsonb_build_object(
+          CAST('val1' AS text),
+          to_jsonb(CAST('react' AS text))
+        )::jsonb
+      )
     )
-    AND jsonb_path_exists(
-      u."data",
-      '$.skills[0] ? (@ == $val)'::jsonpath,
-      jsonb_build_object('val', to_jsonb(CAST('javascript' AS text)))
+    AND (
+      jsonb_typeof(u."data" #> ARRAY['skills']::text[]) = 'array'
+      AND jsonb_path_exists(
+        u."data",
+        '$.skills[0] ? (@ == $val)'::jsonpath,
+        jsonb_build_object('val', to_jsonb(CAST('javascript' AS text)))
+      )
     )
-    AND jsonb_path_exists(
-      u."data",
-      '$.languages[last] ? (@ == $val)'::jsonpath,
-      jsonb_build_object('val', to_jsonb(CAST('english' AS text)))
+    AND (
+      jsonb_typeof(u."data" #> ARRAY['languages']::text[]) = 'array'
+      AND jsonb_path_exists(
+        u."data",
+        '$.languages[last] ? (@ == $val)'::jsonpath,
+        jsonb_build_object('val', to_jsonb(CAST('english' AS text)))
+      )
     )
   )
 LIMIT

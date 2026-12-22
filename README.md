@@ -215,7 +215,7 @@ const whereClause = generateWhere({
     // Array contains object
     metadata: {
       path: ['reviews'],
-      array_contains: { rating: 5, verified: true }
+      array_contains: [{ rating: 5, verified: true }]
     }
   },
   fieldConfig: { metadata: 'json' },
@@ -413,6 +413,8 @@ metadata: {
   mode: 'insensitive'              // Case-insensitive matching
 }
 ```
+
+For `gt`, `gte`, `lt`, `lte`, `string_*` and case-insensitive equality, a path without `[*]` that meets an array applies to its elements, as PostgreSQL jsonpath does in lax mode: `{ path: 'items.price', gt: 5 }` matches when any element of `items` has such a price. `array_*` operators match only when the value at the path is an array.
 
 ### Full-Text Search in JSON
 

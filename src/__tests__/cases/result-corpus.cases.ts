@@ -113,6 +113,11 @@ export const corpusPaths: JsonPathInput[] = [
   'nul',
   'missing',
   'missing.deep',
+  'items[-1]',
+  'items[last]',
+  ['items', -1],
+  'items[*]',
+  ['items', '*'],
 ];
 
 export const corpusOperators: JsonOperators[] = [
@@ -162,6 +167,21 @@ export const corpusOperators: JsonOperators[] = [
   { search: 'hello' },
   { search: 'hel', searchType: 'prefix' },
   { search: 'hello world', searchType: 'phrase' },
+  { equals: { price: 10, status: 'new' } },
+  { not: { price: 10, status: 'new' } },
+  { notIn: [{ price: 5, status: 'new' }] },
+  { equals: ['a', 'b'] },
+  { not: ['a', 'b'] },
+  { in: [['a', 'b']] },
+  { notIn: [['a', 'b']] },
+  { equals: { name: 'Al' } },
+  { not: { name: 'Al' } },
+  { in: [{ name: 'Al' }] },
+  { notIn: [{ name: 'Al' }] },
+  { equals: { status: 'new' } },
+  { not: { status: 'new' } },
+  { in: [{ status: 'new' }] },
+  { notIn: [{ status: 'new' }] },
 ];
 
 export const corpusFilters: Where[] = [
@@ -239,79 +259,54 @@ export const equivalentPaths: Array<{ path: JsonPathInput; spellings: JsonPathIn
     spellings: [['items', -1, 'status'], ['items', '-1', 'status'], '$.items[-1].status'],
   },
   { path: 'items[*].status', spellings: [['items', '*', 'status'], '$.items[*].status'] },
+  { path: 'items[-1]', spellings: [['items', -1], 'items[last]', '$.items[last]'] },
+  { path: 'items[*]', spellings: [['items', '*'], '$.items[*]'] },
 ];
 
-const lastTagPaths: JsonPathInput[] = ['tags[-1]', ['tags', '-1'], ['tags', -1], '$.tags[last]'];
-const anyTagPaths: JsonPathInput[] = ['tags[*]', ['tags', '*']];
-const anyPricePaths: JsonPathInput[] = ['items[*].price', ['items', '*', 'price']];
-const lastOrAnyStringPaths: JsonPathInput[] = [
-  ...lastTagPaths,
-  ...anyTagPaths,
-  'items[*].status',
-  '$.items[*].status',
-  'items[-1].status',
-  ['history', -1, 'action'],
-];
-
-interface QuestionableResult {
+interface AnnotatedResult {
+  status: 'questionable' | 'documented';
   reason: string;
   operators: JsonOperators[];
   paths: JsonPathInput[];
 }
 
-const questionableResults: QuestionableResult[] = [
+const CONTAINMENT_REASON =
+  'compares by containment, although the README calls "equals" an exact match';
+
+const ELEMENTS_REASON = 'applies to the elements of an array';
+
+const annotatedResults: AnnotatedResult[] = [
   {
-    reason: 'includes rows without the value, unlike other "not" filters',
-    operators: [{ not: { name: 'Al', age: 5 } }, { not: 'user', mode: 'insensitive' }],
-    paths: corpusPaths,
+    status: 'questionable',
+    reason: CONTAINMENT_REASON,
+    operators: [
+      { equals: { name: 'Al' } },
+      { not: { name: 'Al' } },
+      { in: [{ name: 'Al' }] },
+      { notIn: [{ name: 'Al' }] },
+    ],
+    paths: ['user.profile'],
   },
   {
-    reason: 'an object never matches at an array position',
-    operators: [{ in: [{ price: 5, status: 'new' }] }],
-    paths: ['items[0]'],
+    status: 'questionable',
+    reason: CONTAINMENT_REASON,
+    operators: [
+      { equals: { status: 'new' } },
+      { not: { status: 'new' } },
+      { in: [{ status: 'new' }] },
+      { notIn: [{ status: 'new' }] },
+    ],
+    paths: ['items[0]', 'items[-1]', 'items[last]', ['items', -1], 'items[*]', ['items', '*']],
   },
   {
-    reason: 'skips values of another type, unlike a path to a fixed position',
-    operators: [{ not: 1 }, { notIn: [1, 'new'] }, { notIn: [true] }],
-    paths: lastOrAnyStringPaths,
-  },
-  {
-    reason: 'skips values of another type, unlike a path to a fixed position',
-    operators: [{ not: 'admin' }, { notIn: ['admin'] }, { notIn: [1, 'new'] }, { notIn: [true] }],
-    paths: anyPricePaths,
-  },
-  {
-    reason: 'treats a single value as an array',
-    operators: [{ array_contains: ['a'] }, { array_starts_with: 'a' }],
-    paths: ['tags[0]', ['tags', '0'], ['tags', 0], ...anyTagPaths],
-  },
-  {
-    reason: 'treats a single value as an array',
-    operators: [{ array_ends_with: 'b' }],
-    paths: [...lastTagPaths, ...anyTagPaths],
-  },
-  {
-    reason: 'treats a single value as an array',
-    operators: [{ array_contains: ['a', 'c'] }],
-    paths: anyTagPaths,
-  },
-  {
-    reason: 'treats a single value as an array',
-    operators: [{ array_contains: [10] }],
-    paths: ['items[0].price', '$.items[0].price', ...anyPricePaths],
-  },
-  {
-    reason: 'treats a single value as an array',
-    operators: [{ array_contains: [{ status: 'new' }] }],
-    paths: ['items[0]'],
-  },
-  {
-    reason: 'compares the elements of an array',
+    status: 'documented',
+    reason: ELEMENTS_REASON,
     operators: [{ gt: 'a' }, { lte: 'b' }, { string_starts_with: 'a' }, { string_ends_with: 'd' }],
     paths: ['tags'],
   },
   {
-    reason: 'compares the elements of an array',
+    status: 'documented',
+    reason: ELEMENTS_REASON,
     operators: [{ gt: 1 }, { lt: 3 }],
     paths: ['priorities'],
   },
@@ -321,8 +316,9 @@ function includesValue(candidates: unknown[], value: unknown): boolean {
   return candidates.some((candidate) => JSON.stringify(candidate) === JSON.stringify(value));
 }
 
-export function questionAbout(path: JsonPathInput, operators: JsonOperators): string | undefined {
-  return questionableResults.find(
+export function annotationOf(path: JsonPathInput, operators: JsonOperators): string | undefined {
+  const annotated = annotatedResults.find(
     (result) => includesValue(result.paths, path) && includesValue(result.operators, operators),
-  )?.reason;
+  );
+  return annotated && `${annotated.status}: ${annotated.reason}`;
 }
