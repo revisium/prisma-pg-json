@@ -22,6 +22,9 @@ const NEGATIVE_INDEX = /^-\d+$/;
 const NON_NEGATIVE_INDEX = /^(?:0|[1-9]\d*)$/;
 const MAX_ARRAY_INDEX = 2 ** 31 - 1;
 const QUOTED_KEY = /"[^"\\]*(?:\\.[^"\\]*)*"(?=[.[]|$)/sy;
+const QUOTED_SEGMENTS = /(?<=^|[.\]])"[^"\\]*(?:\\.[^"\\]*)*"(?=[.[]|$)/gs;
+const ROOT_PREFIX = /^\$(?:\.|(?=\[))/;
+const PATH_SYNTAX = /[.[]|^\s*"/;
 
 export type JsonPathSegment =
   | { kind: 'key'; key: string }
@@ -102,12 +105,14 @@ function isAtSegmentStart(state: PathParserState): boolean {
 }
 
 function tokenizeStringPath(path: string): PathToken[] {
-  const trimmedPath = validatePathInput(path);
-  const normalizedPath = trimmedPath.startsWith('$.') ? trimmedPath.substring(2) : trimmedPath;
-  if (!normalizedPath) {
+  const pathFromRoot = validatePathInput(path).replace(ROOT_PREFIX, '');
+  if (!pathFromRoot) {
     throw new Error('JSON path cannot be empty');
   }
+  return tokenizeFragment(pathFromRoot);
+}
 
+function tokenizeFragment(fragment: string): PathToken[] {
   const state: PathParserState = {
     tokens: [],
     currentPart: '',
@@ -116,13 +121,13 @@ function tokenizeStringPath(path: string): PathToken[] {
   };
 
   let position = 0;
-  while (position < normalizedPath.length) {
-    const quotedKey = isAtSegmentStart(state) ? readQuotedKey(normalizedPath, position) : null;
+  while (position < fragment.length) {
+    const quotedKey = isAtSegmentStart(state) ? readQuotedKey(fragment, position) : null;
     if (quotedKey) {
       state.tokens.push({ text: decodeQuotedKey(quotedKey), isQuoted: true });
       position += quotedKey.length;
     } else {
-      processPathChar(state, normalizedPath[position]);
+      processPathChar(state, fragment[position]);
       position += 1;
     }
   }
@@ -133,6 +138,27 @@ function tokenizeStringPath(path: string): PathToken[] {
 
   completeCurrentPart(state);
   return state.tokens;
+}
+
+function tokenizeArrayElement(element: string, position: number): PathToken[] {
+  const isPlainKey = element !== '' && !PATH_SYNTAX.test(element);
+  if (isPlainKey) {
+    return [{ text: element, isQuoted: false }];
+  }
+
+  const isFirst = position === 0;
+  const tokens = isFirst ? tokenizeStringPath(element) : tokenizeFragment(element.trim());
+  if (tokens.length === 0) {
+    throw new Error('JSON path cannot be empty');
+  }
+  return tokens;
+}
+
+function tokenizePath(path: JsonPathInput): PathToken[] {
+  if (Array.isArray(path)) {
+    return path.map(String).flatMap(tokenizeArrayElement);
+  }
+  return tokenizeStringPath(path);
 }
 
 function isArrayIndex(text: string): boolean {
@@ -168,20 +194,34 @@ export function assertJsonPathInput(path: unknown): asserts path is JsonPathInpu
   }
 }
 
-export function stringifyPathSegments(path: JsonPathInput): string | string[] {
-  return Array.isArray(path) ? path.map(String) : path;
+/**
+ * GraphQL coerces an empty string into a list with one empty string,
+ * so `['']` addresses the same value as `''`.
+ */
+export function addressesWholeDocument(path: JsonPathInput): boolean {
+  const isSingleEmptyElement = Array.isArray(path) && path.length === 1 && path[0] === '';
+  return path.length === 0 || isSingleEmptyElement;
+}
+
+export function containsEmptySegment(path: JsonPathInput): boolean {
+  const fragments = Array.isArray(path) ? path.map(String) : [path];
+  return fragments.some((fragment) =>
+    fragment.trim().replaceAll(QUOTED_SEGMENTS, '""').includes('..'),
+  );
+}
+
+export function readPathSegmentTexts(path: JsonPathInput): string[] {
+  return tokenizePath(path).map(({ text }) => text);
 }
 
 /**
  * Describe each path segment as an array position or a literal object key.
- * Keys quoted in a string path (`'a."last"'`) are always literal.
+ * Every element of an array path is read by the rules of a string path.
+ * Quoted keys (`'a."last"'`) are always literal.
  */
 export function describeJsonPathSegments(path: JsonPathInput): JsonPathSegment[] {
   assertJsonPathInput(path);
-  const textPath = stringifyPathSegments(path);
-  const tokens = Array.isArray(textPath)
-    ? textPath.map((text) => ({ text, isQuoted: false }))
-    : tokenizeStringPath(textPath);
+  const tokens = tokenizePath(path);
   if (tokens.length === 0) {
     throw new Error('JSON path cannot be empty');
   }

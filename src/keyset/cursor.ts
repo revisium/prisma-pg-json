@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { JsonOrderByInput, OrderByPart, CursorValue } from '../types';
-import { parseJsonPath, stringifyPathSegments } from '../paths/json-path';
+import { readPathSegmentTexts } from '../paths/json-path';
 
 interface CursorPayload {
   v: CursorValue[];
@@ -131,7 +131,7 @@ function extractJsonValue(data: unknown, jsonConfig: JsonOrderByInput): CursorVa
     return null;
   }
 
-  const pathSegments = parseJsonPath(stringifyPathSegments(jsonConfig.path));
+  const pathSegments = readPathSegmentTexts(jsonConfig.path);
   const resolved = resolveJsonPath(data, pathSegments);
   return toCursorValue(resolved);
 }

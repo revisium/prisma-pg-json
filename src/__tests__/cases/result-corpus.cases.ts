@@ -118,6 +118,14 @@ export const corpusPaths: JsonPathInput[] = [
   ['items', -1],
   'items[*]',
   ['items', '*'],
+  ['user.profile.name'],
+  ['user', 'profile.age'],
+  ['"user.profile"', 'name'],
+  ['tags[0]'],
+  ['items[0].price'],
+  ['items[-1].status'],
+  ['items[*].status'],
+  ['items[*]', 'price'],
 ];
 
 export const corpusOperators: JsonOperators[] = [
@@ -239,26 +247,67 @@ export const corpusOrders: OrderBy[] = [
   { data: { path: 'items[0].price', type: 'int' } },
   { data: { path: '$.n', type: 'float' } },
   { data: { path: 'flag', type: 'boolean' } },
+  { data: { path: ['user.profile.age'], type: 'int' } },
+  { data: { path: ['items[0].price'], type: 'int' } },
+  { data: { path: ['items[*].price'], type: 'float', aggregation: 'min' } },
 ];
 
 export const equivalentPaths: Array<{ path: JsonPathInput; spellings: JsonPathInput[] }> = [
   { path: 'role', spellings: [['role'], '$.role'] },
-  { path: 'user.profile.age', spellings: [['user', 'profile', 'age'], '$.user.profile.age'] },
-  { path: 'tags[0]', spellings: [['tags', 0], ['tags', '0'], '$.tags[0]'] },
+  {
+    path: 'user.profile.age',
+    spellings: [
+      ['user', 'profile', 'age'],
+      '$.user.profile.age',
+      ['user.profile.age'],
+      ['user.profile', 'age'],
+      ['user', 'profile.age'],
+      ['$.user.profile.age'],
+    ],
+  },
+  { path: 'tags[0]', spellings: [['tags', 0], ['tags', '0'], '$.tags[0]', ['tags[0]']] },
   {
     path: 'tags[-1]',
-    spellings: [['tags', -1], ['tags', '-1'], ['tags', 'last'], 'tags[last]', '$.tags[-1]', '$.tags[last]'],
+    spellings: [
+      ['tags', -1],
+      ['tags', '-1'],
+      ['tags', 'last'],
+      'tags[last]',
+      '$.tags[-1]',
+      '$.tags[last]',
+      ['tags[-1]'],
+    ],
   },
-  { path: 'tags[*]', spellings: [['tags', '*'], '$.tags[*]'] },
+  { path: 'tags[*]', spellings: [['tags', '*'], '$.tags[*]', ['tags[*]']] },
   {
     path: 'items[0].price',
-    spellings: [['items', 0, 'price'], ['items', '0', 'price'], '$.items[0].price'],
+    spellings: [
+      ['items', 0, 'price'],
+      ['items', '0', 'price'],
+      '$.items[0].price',
+      ['items[0].price'],
+      ['items[0]', 'price'],
+    ],
   },
   {
     path: 'items[-1].status',
-    spellings: [['items', -1, 'status'], ['items', '-1', 'status'], '$.items[-1].status'],
+    spellings: [
+      ['items', -1, 'status'],
+      ['items', '-1', 'status'],
+      '$.items[-1].status',
+      ['items[-1].status'],
+      ['items[last]', 'status'],
+    ],
   },
-  { path: 'items[*].status', spellings: [['items', '*', 'status'], '$.items[*].status'] },
+  {
+    path: 'items[*].status',
+    spellings: [
+      ['items', '*', 'status'],
+      '$.items[*].status',
+      ['items[*].status'],
+      ['items[*]', 'status'],
+    ],
+  },
   { path: 'items[-1]', spellings: [['items', -1], 'items[last]', '$.items[last]'] },
   { path: 'items[*]', spellings: [['items', '*'], '$.items[*]'] },
 ];

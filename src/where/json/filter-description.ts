@@ -1,5 +1,9 @@
 import type { JsonFilter } from '../../types';
-import { assertJsonPathInput } from '../../paths/json-path';
+import {
+  addressesWholeDocument,
+  assertJsonPathInput,
+  containsEmptySegment,
+} from '../../paths/json-path';
 
 export interface JsonPathDescription {
   isValid: boolean;
@@ -15,14 +19,14 @@ export function assertJsonFilter(filter: unknown, fieldName: string): asserts fi
 export function describeJsonPath(path: JsonFilter['path']): JsonPathDescription {
   assertJsonPathInput(path);
 
-  if ((Array.isArray(path) && path.length === 0) || path === '') {
+  if (addressesWholeDocument(path)) {
     return {
       isValid: true,
       isSpecialPath: true,
     };
   }
 
-  if (typeof path === 'string' && path.includes('..')) {
+  if (containsEmptySegment(path)) {
     return {
       isValid: false,
       isSpecialPath: false,

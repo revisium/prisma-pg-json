@@ -8,6 +8,8 @@ import {
 import type { SubSchemaOrderDescription } from '../../sub-schema/order-description';
 import { validateSqlIdentifier } from '../../sub-schema/validation';
 import { validateQueryInput } from '../../utils/query-validation';
+import { addressesObjectKeys, describeJsonPathSegments } from '../../paths/json-path';
+import { toTextSegments } from '../json-path';
 import { getColumnRef } from './helpers';
 
 export function compileSubSchemaOrderBy(
@@ -74,16 +76,19 @@ function directionSql(dir: 'asc' | 'desc' | undefined): PrismaSql {
 }
 
 function buildDataOrderByPath(path: string | string[], tableAlias?: string): PrismaSql {
-  const segments = Array.isArray(path) ? path : path.split('.');
+  const segments = describeJsonPathSegments(path);
+  const textSegments = toTextSegments(segments);
   const dataRef = getColumnRef('data', tableAlias);
 
-  if (segments.length === 1) {
-    return Prisma.sql`${dataRef}->>${segments[0]}`;
+  if (addressesObjectKeys(segments)) {
+    return buildObjectKeyAccess(dataRef, textSegments);
   }
+  return Prisma.sql`${dataRef}#>>${textSegments}::text[]`;
+}
 
-  let result = dataRef;
-  for (let i = 0; i < segments.length - 1; i++) {
-    result = Prisma.sql`${result}->${segments[i]}`;
-  }
-  return Prisma.sql`${result}->>${segments.at(-1)}`;
+function buildObjectKeyAccess(dataRef: PrismaSql, keys: string[]): PrismaSql {
+  const parent = keys
+    .slice(0, -1)
+    .reduce((result, key) => Prisma.sql`${result}->${key}`, dataRef);
+  return Prisma.sql`${parent}->>${keys.at(-1)}`;
 }

@@ -225,8 +225,9 @@ const whereClause = generateWhere({
 
 Paths address object keys and array positions only; jsonpath expressions are not evaluated:
 
-- Array paths contain strings and integers; `0` and `'0'` are equivalent. `'*'`, `'last'`, `-1` (same as `'last'`) and non-negative integers are array positions. Every other segment is one literal key: `['my key']`, `['a.b']`, `['n ? (@ > 1)']`.
-- String paths split on `.` and `[...]`. A key containing these characters, or named like an array position, goes in double quotes with JSON escaping: `'"profile.data".rank'`, `'"last"'`.
+- String paths split on `.` and `[...]`. `*`, `last`, `-1` (same as `last`) and non-negative integers are array positions; every other segment is one literal key.
+- Array paths contain strings and integers; `0` and `'0'` are equivalent. The path is the concatenation of its elements, each read like a string path: `['address.city']`, `['address', 'city']` and `'address.city'` are equivalent, as are `['items[0].name']`, `['items', 0, 'name']` and `'items[0].name'`. An element without `.`, `[` or a quoted key is one segment: `['my key']`, `['n ? (@ > 1)']`.
+- A key containing `.` or `[`, or named like an array position, goes in double quotes with JSON escaping, in both forms: `'"profile.data".rank'`, `['"profile.data"', 'rank']`, `'"last"'`.
 - A leading `$.` is optional and does not change how the path is parsed.
 
 ### JSON Sorting
