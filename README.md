@@ -47,7 +47,16 @@ A universal query builder that extends Prisma's capabilities while preserving fa
 ## Installation
 
 ```bash
-npm install @revisium/prisma-pg-json
+npm install @revisium/prisma-pg-json @prisma/client
+```
+
+`@prisma/client` is an optional peer dependency. Without Prisma, pass a compatible SQL builder to `configurePrisma()`, for example [`sql-template-tag`](https://www.npmjs.com/package/sql-template-tag):
+
+```typescript
+import { configurePrisma } from '@revisium/prisma-pg-json';
+import sql, { empty, join, raw } from 'sql-template-tag';
+
+configurePrisma({ sql, empty, join, raw });
 ```
 
 ## Usage
